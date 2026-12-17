@@ -13,10 +13,13 @@ services:
     image: python@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
     user: "1000:1000"
     network_mode: none
+    environment:
+      ALLOW_DELETE: ${ALLOW_DELETE:-false}
     command: ["python","-I","-B","/scan.py"]
     volumes:
       - ./scan.py:/scan.py:ro
       - ./out:/out
+      - ./ipc:/ipc:ro
       - ${CONFIG:?}/radarr:/radarr:ro
       - ${CONFIG:?}/sonarr:/sonarr:ro
       - ${CONFIG:?}/jellyseerr/db:/requests:ro
@@ -25,16 +28,43 @@ services:
       - ${STORE:?}/MediaServer:/data/MediaServer:ro
       - ${STORE:?}/Downloads/Movies:/data/Downloads/Movies:ro
       - ${STORE:?}/Downloads/Series:/data/Downloads/Series:ro
+  action:
+    <<: *safe
+    image: python@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
+    profiles: [cleanup]
+    network_mode: "container:${MEDIA_CONTAINER:-qbittorrent}"
+    environment:
+      QB_PORT: ${QB_PORT:-8080}
+      RADARR_HOST: ${RADARR_HOST:-radarr}
+      SONARR_HOST: ${SONARR_HOST:-sonarr}
+      SEERR_HOST: ${SEERR_HOST:-seerr}
+    user: "1000:65534"
+    command: ["python","-I","-B","/worker.py"]
+    volumes:
+      - ./worker.py:/worker.py:ro
+      - ./out:/out:ro
+      - ./ipc:/ipc
+      - ./state:/state
+      - ${CONFIG:?}/radarr/config.xml:/auth/radarr.xml:ro
+      - ${CONFIG:?}/sonarr/config.xml:/auth/sonarr.xml:ro
+      - ${CONFIG:?}/jellyseerr/settings.json:/auth/settings.json:ro
+      - ${CONFIG:?}/jellyseerr/db:/requests:ro
+      - ${STORE:?}/MediaServer:/data/MediaServer:ro
+      - ${STORE:?}/Downloads/Movies:/data/Downloads/Movies:ro
+      - ${STORE:?}/Downloads/Series:/data/Downloads/Series:ro
   sesion:
     <<: *safe
     image: sesion:local
     user: "65534:65534"
     environment:
+      ALLOW_DELETE: ${ALLOW_DELETE:-false}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       AUD: ${AUD:?}
       ISSUER: ${ISSUER:?}
       TOKIO_WORKER_THREADS: "2"
     volumes:
       - ./out:/out:ro
+      - ./ipc:/ipc:ro
     networks: [proxy]
 networks:
   proxy:

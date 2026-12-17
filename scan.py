@@ -62,13 +62,18 @@ def scan():
                     item['quality'].append(str(q['resolution'])+'p')
     for item in items.values():item['quality']=sorted(set(item['quality']))
     disk=shutil.disk_usage(media)
-    return dict(items=list(items.values()),total=disk.total,free=disk.free,at=int(time.time()))
+    return dict(cleanup=os.getenv('ALLOW_DELETE')=='true',items=list(items.values()),total=disk.total,free=disk.free,at=int(time.time()))
 
 def fail(error):raise error
+
+def revision():
+    try:return Path('/ipc/refresh').stat().st_mtime_ns
+    except OSError:return 0
 
 if __name__=='__main__':
     while True:
         try:
+            before=revision()
             result=scan()
             if '--check' in sys.argv:
                 print({k:sum(x[k] for x in result['items']) for k in ('files','missing','linked','jelly','torrents','requests')},len(result['items']))
@@ -79,4 +84,8 @@ if __name__=='__main__':
         except Exception as e:
             if '--check' in sys.argv:raise
             print('scan failed',type(e).__name__,flush=True)
-        time.sleep(180)
+            time.sleep(10)
+        else:
+            for _ in range(360):
+                if revision()!=before:break
+                time.sleep(.5)

@@ -4,7 +4,7 @@
 
 **A mobile-first dashboard for self-hosted movies and TV.**
 
-Check what’s on disk, which files are shared and where a title appears before you clean up.
+Browse movies and series on separate shelves. Review the files, downloads and requests behind a title before removing it. Counts update immediately and disk space refreshes after a fresh scan.
 
 [Try the demo](#try-the-demo) · [Self-host](docs/setup.md) · [MIT](LICENSE)
 
@@ -24,7 +24,7 @@ npm run build
 npm run demo
 ```
 
-Open [localhost](http://127.0.0.1:8798), choose **Series → Marea → Simular borrado**. The simulation shows associations and warnings. It never removes anything.
+Open [localhost](http://127.0.0.1:8798), choose **Series → Marea → Simular borrado**. Wait five seconds and click **Confirmar**. Only the fictional catalog changes. Restart the demo to reset it.
 
 ## Why size can be misleading
 
@@ -42,17 +42,20 @@ A season can occupy 86 GB in your library and still free almost nothing when rem
 | Seerr | Request count by external movie or series ID |
 | Jellyfin | Files found at the same library path |
 
-**Read-only by design.** A history match does not establish exclusive ownership. A zero count can mean missing history. There is no delete endpoint, watch history tracking or promise of recoverable space.
+**Read-only by default.** [Enable cleanup](docs/setup.md#optional-cleanup) to remove a movie or an entire series, its matched torrents and data, and associated Seerr requests. Every allowed user can delete. Confirmation is manual after five seconds. A failed operation can leave partial changes.
 
 ## How it works
 
 ```mermaid
 flowchart LR
   A[Local SQLite files and media] -->|Read only| B[Offline Python scanner]
-  B -->|Atomic snapshot every 3 min| C[Catalog]
+  B -->|Every 3 min or after cleanup| C[Catalog]
   C -->|Read only| D[Rust + Axum]
   E[Phone or desktop] --> F[Cloudflare Access]
   F -->|Signed identity| D
+  D -->|Optional Unix socket| G[Cleanup worker]
+  G -->|Provider APIs| H[qBittorrent, Radarr or Sonarr, Seerr]
+  G -->|Refresh| B
 ```
 
 React, TypeScript, Vite, Tailwind and Motion power the UI. The demo uses a loopback server and never opens real databases. The [deployment guide](docs/setup.md) covers the separate Rust service, network isolation and schema requirements.
