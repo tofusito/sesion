@@ -1,0 +1,41 @@
+name: sesion
+x-safe: &safe
+  read_only: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 192m
+  cpus: 0.5
+  pids_limit: 64
+services:
+  scan:
+    <<: *safe
+    image: python@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
+    user: "1000:1000"
+    network_mode: none
+    command: ["python","-I","-B","/scan.py"]
+    volumes:
+      - ./scan.py:/scan.py:ro
+      - ./out:/out
+      - ${CONFIG:?}/radarr:/radarr:ro
+      - ${CONFIG:?}/sonarr:/sonarr:ro
+      - ${CONFIG:?}/jellyseerr/db:/requests:ro
+      - ${CONFIG:?}/jellyfin/data/data:/jf:ro
+      - ${CONFIG:?}/qbittorrent/config/qBittorrent/BT_backup:/bt:ro
+      - ${STORE:?}/MediaServer:/data/MediaServer:ro
+      - ${STORE:?}/Downloads/Movies:/data/Downloads/Movies:ro
+      - ${STORE:?}/Downloads/Series:/data/Downloads/Series:ro
+  sesion:
+    <<: *safe
+    image: sesion:local
+    user: "65534:65534"
+    environment:
+      AUD: ${AUD:?}
+      ISSUER: ${ISSUER:?}
+      TOKIO_WORKER_THREADS: "2"
+    volumes:
+      - ./out:/out:ro
+    networks: [proxy]
+networks:
+  proxy:
+    external: true

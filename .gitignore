@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+out/
+.env
+/sesion
+/demo-site/
+__pycache__/
