@@ -1,109 +1,139 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Film,RefreshCw,ChevronsRight,Trash2} from 'lucide-react'
-import {motion,useReducedMotion} from 'motion/react'
+import {ArrowRight,Check,ChevronsRight,RefreshCw,Search,TriangleAlert} from 'lucide-react'
+import {AnimatePresence,motion,MotionConfig} from 'motion/react'
+import {plural,size,sum,type Catalog,type Item} from './api'
+import {Detail} from './detail'
+import {Disk} from './disk'
+import {Poster} from './poster'
+import {Room} from './room'
 import './style.css'
 
-type Item={key:string,title:string,series:boolean,year:number|string,art:string|null,quality:string[],size:number,files:number,missing:number,linked:number,shared:number,jelly:number,requests:number,torrents:number}
-type Catalog={cleanup?:boolean,demo?:boolean,items:Item[],at:number,free:number,total:number}
-const size=(n:number)=>new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(n/1e9)+' GB'
-const info=(x:Item)=>[x.series?'Serie':'Película',x.year,...x.quality].filter(Boolean).join(' · ')
-const art=(x:Item)=>x.art?<img alt="" src={'data:image/jpeg;base64,'+x.art}/>:<div className="placeholder"><Film/></div>
+const kinds=['Películas','Series']
+const same=(a:Item,b:Item)=>a.title===b.title&&a.files===b.files&&a.size===b.size
 
-type Plan={token:string,torrents:number,requests:number,extras:number}
-async function send(body:object){
- const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json','X-Sesion':'1'},body:JSON.stringify(body),redirect:'error'})
- if(!r.ok)throw Error()
- return r.json()
-}
-function Detail({x,close,removed,cleanup,demo}:{cleanup?:boolean,demo?:boolean,x:Item,close:()=>void,removed:()=>void}){
- const ref=useRef<HTMLDialogElement>(null)
- const [review,set]=useState<Plan>(),[busy,wait]=useState(false),[left,tick]=useState(5),[message,notify]=useState('')
- const lock=useRef(false)
- useEffect(()=>{
- if(!review)return
- const start=performance.now()
- const id=setInterval(()=>{
- const elapsed=performance.now()-start
- tick(Math.max(0,Math.ceil((5000-elapsed)/1000)))
- if(elapsed>80000&&!lock.current){set(undefined);notify('Confirmación caducada. Cierra y vuelve a abrir la ficha.')}
- },100)
- return()=>clearInterval(id)
- },[review])
- async function act(){
- if(lock.current||message||(review&&left>0))return
- lock.current=true;wait(true)
- try{
- const result=await send(review?{action:'confirm',token:review.token,key:x.key}:{action:'prepare',key:x.key,title:x.title,count:x.files,size:x.size})
- if(result.error==='partial')notify('Borrado incompleto. Revisa los servicios antes de continuar.')
- else if(result.error==='conflict')notify('Ha cambiado el contenido o hay archivos compartidos sin identificar. No se inició el borrado.')
- else if(review&&result.done){removed();notify(demo?'Simulación completada. Solo cambia la demo.':'Borrado verificado. Jellyfin puede tardar en actualizarse.')}
- else if(!review&&result.token){tick(5);set(result)}
- else throw Error()
- }catch{notify(review?'No se pudo verificar el resultado. Comprueba la biblioteca antes de repetir.':'No se pudo comprobar el contenido. No se ha borrado nada.')}
- finally{lock.current=false;wait(false)}
- }
- useEffect(()=>{ref.current?.showModal()},[])
- const rows=[
- [x.series?'Sonarr · serie completa':'Radarr · película',size(x.size)],
- ['Archivos en disco',String(x.files)],['En Jellyfin',String(x.jelly)],
- ['Enlaces en Descargas',String(x.linked)],[review?'Descargas a borrar':'Torrents por historial',String(review?.torrents??x.torrents)],['Peticiones en Seerr',String(review?.requests??x.requests)]]
- return <dialog ref={ref} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={close} aria-labelledby="name">
- <div className="line">{art(x)}<div><h2 id="name">{x.title}</h2><small>{info(x)}</small></div></div>
- <article>{rows.map(([k,v])=><div key={k}>{k}<b>{v}</b></div>)}</article>
- {x.missing>0&&<p className="text-orange-300">Faltan {x.missing} archivos registrados. Revisa la biblioteca.</p>}
- {!cleanup?<p>Biblioteca de solo lectura.</p>:message?<p role="status">{message}</p>:review?<section>
- <b className="flex items-center gap-2"><Trash2 size={18}/>{demo?"Simulación · datos ficticios":"Borrado definitivo"}</b>
- <p className="mt-2">Se eliminará {x.series?'la serie completa, con todas sus temporadas':'la película'} de {x.series?'Sonarr':'Radarr'} y del disco. Archivos adicionales en la ficha: {review.extras}. También se eliminarán las descargas indicadas y sus datos, y las peticiones de Seerr. No se puede deshacer.</p>
- </section>:<p>{demo?'Demo local con títulos ficticios.':'Podrás revisar el alcance antes de confirmar.'}</p>}
- <footer><button disabled={busy} onClick={()=>ref.current?.close()}>{message||!review?'Cerrar':'Cancelar'}</button>
- {cleanup&&!message&&<button className="danger" disabled={busy||!!review&&left>0} onClick={act}>{busy?(review?'Borrando…':'Comprobando…'):review?(left?'Confirmar en '+left+' s':'Confirmar'):demo?'Simular borrado':'Borrar'}</button>}</footer>
- </dialog>
+function Card({x,selecting,chosen,away,open}:{x:Item,selecting:boolean,chosen:boolean,away:boolean,open:()=>void}){
+ return <motion.li layout="position" initial={false} exit={{opacity:0,scale:.82}} transition={{layout:{type:'spring',duration:.5,bounce:.1},duration:.22}}>
+  <button className="card" data-key={x.key} aria-pressed={selecting?chosen:undefined} onClick={open}>
+   <span className="art" data-art={x.key} style={{visibility:away?'hidden':'visible'}}>
+    <Poster x={x}/>
+    {selecting&&<span className="tick" aria-hidden>{chosen&&<Check/>}</span>}
+   </span>
+   <b>{x.title}</b>
+   <span className="meta"><strong>{size(x.size)}</strong> {x.year}</span>
+   {x.missing>0&&<span className="flag"><TriangleAlert aria-hidden/>Faltan archivos</span>}
+  </button>
+ </motion.li>
 }
 
 function App(){
- const [catalog,update]=useState<Catalog>(),[error,fail]=useState(false),[selected,select]=useState<Item>(),[tab,filter]=useState(0),[search,find]=useState(''),[sort,order]=useState(0)
- const [hidden,hide]=useState<string[]>([])
- const reduced=useReducedMotion()
+ const [catalog,update]=useState<Catalog>(),[error,fail]=useState(false),[tab,filter]=useState(0),[search,find]=useState(''),[sort,order]=useState(0)
+ const [opened,open]=useState<Item>(),[picked,pick]=useState<Item[]|null>(null),[reviewing,setReviewing]=useState<Item[]>()
+ // Server-verified removals: `held` stays on screen until its sheet closes, `hidden` leaves before the next catalog.
+ const [held,hold]=useState<Item[]>([]),[hidden,hide]=useState<string[]>([])
+ const busy=useRef(false),sheet=useRef(false),heading=useRef<HTMLHeadingElement>(null)
+ sheet.current=!!opened||!!reviewing
+
  useEffect(()=>{
- let pending=false,active=true
- async function load(){
- if(pending)return
- pending=true
- try{
- const r=await fetch('/catalog.json',{cache:'no-store',redirect:'error'})
- if(!r.ok)throw Error()
- const data:Catalog=await r.json()
- if(!Array.isArray(data.items)||Date.now()-data.at*1000>600000)throw Error()
- if(!active)return
- update(data);fail(false)
- if(hidden.length)hide(old=>{
- const remaining=old.filter(key=>data.items.some(x=>x.key===key))
- return remaining.length===old.length?old:remaining
- })
- }catch{if(!active)return;fail(true);update(undefined);select(undefined)}
- finally{pending=false}
- }
- load()
- const timer=setInterval(load,90000)
- const fast=hidden.length?setInterval(load,1000):undefined
- const stop=setTimeout(()=>clearInterval(fast),15000)
- return()=>{active=false;clearInterval(timer);clearInterval(fast);clearTimeout(stop)}
+  let pending=false,active=true
+  async function load(){
+   if(pending)return
+   pending=true
+   try{
+    const r=await fetch('/catalog.json',{cache:'no-store',redirect:'error'})
+    if(!r.ok)throw Error()
+    const data:Catalog=await r.json()
+    if(!Array.isArray(data.items)||Date.now()-data.at*1000>600000)throw Error()
+    if(!active)return
+    update(data);fail(false)
+    hide(old=>{
+     const remaining=old.filter(key=>data.items.some(x=>x.key===key))
+     return remaining.length===old.length?old:remaining
+    })
+   }catch{if(!active)return;fail(true);update(undefined);hold([]);if(!busy.current)open(undefined)}
+   finally{pending=false}
+  }
+  load()
+  const timer=setInterval(load,90000)
+  const fast=hidden.length?setInterval(load,1000):undefined
+  const stop=setTimeout(()=>clearInterval(fast),15000)
+  return()=>{active=false;clearInterval(timer);clearInterval(fast);clearTimeout(stop)}
  },[hidden])
- const items=(catalog?.items||[]).filter(x=>!hidden.includes(x.key)&&(!tab||Number(x.series)===tab-1)&&x.title.toLowerCase().includes(search.trim().toLowerCase()))
+ useEffect(()=>{if(catalog&&!catalog.cleanup)pick(null)},[catalog])
+
+ const all=catalog?[...catalog.items,...held.filter(h=>!catalog.items.some(x=>x.key===h.key))]:[]
+ const items=all.filter(x=>!hidden.includes(x.key)&&(!tab||Number(x.series)===tab-1)&&x.title.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))
  items.sort((a,b)=>sort===0?b.size-a.size:sort===1?a.title.localeCompare(b.title,'es'):Number(b.year)-Number(a.year))
- return <>
- <header><b><ChevronsRight size={30}/>sesión</b><small>Biblioteca {catalog&&' · '+new Date(catalog.at*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}</small></header>
- <section className="summary"><div><h1>En casa</h1>{catalog&&<small>{items.length} {items.length===1?"título":"títulos"} · {size(items.reduce((s,x)=>s+x.size,0))} en biblioteca</small>}</div>
- {catalog&&<div className="space"><small role="status">{hidden.length?'Actualizando espacio…':size(catalog.free)+' libres en el disco'}</small><meter aria-label="Espacio ocupado" max={catalog.total} value={catalog.total-catalog.free}/></div>}</section>
- {catalog?<><nav><div className="line">{['Todo','Películas','Series'].map((name,i)=><button key={i} aria-pressed={tab===i} onClick={()=>filter(i)}>{name}</button>)}</div>
- <div className="line"><input type="search" aria-label="Buscar título" placeholder="Buscar título" value={search} onChange={e=>find(e.target.value)}/><select aria-label="Orden" onChange={e=>order(e.target.selectedIndex)}><option>Más espacio</option><option>Título A–Z</option><option>Año de estreno</option></select></div></nav>
- {!items.length&&<p role="status">No hay títulos que coincidan.</p>}
- <main>{['Películas','Series'].map((label,i)=>{
- const group=items.filter(x=>Number(x.series)===i)
- return group.length?<section key={label} aria-label={label}><h2>{label} <small>{group.length}</small></h2><div className="shelf">{group.map(x=><motion.button key={x.key} initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} onClick={()=>select(x)}>
- <figure>{art(x)}<span>{size(x.size)}</span></figure><b>{x.title}</b><small>{info(x)}{x.missing?' · Revisar':''}</small></motion.button>)}</div></section>:null})}</main></>:error?<div role="alert">No se pudo actualizar la biblioteca. <button onClick={()=>location.reload()}><RefreshCw className="inline" size={16}/> Reintentar</button></div>:<p>Cargando la biblioteca…</p>}
- {selected&&<Detail cleanup={catalog?.cleanup} demo={catalog?.demo} key={selected.key} x={selected} removed={()=>hide(old=>[...old,selected.key])} close={()=>select(undefined)}/>}
- </>
+
+ // A refresh never edits the selection by itself: differences are shown and the user applies them.
+ const stale=picked&&catalog&&!reviewing?picked.filter(p=>{const now=catalog.items.find(x=>x.key===p.key);return!now||!same(now,p)}):[]
+ const refresh=()=>pick(old=>old&&old.flatMap(p=>catalog!.items.filter(x=>x.key===p.key)))
+ const toggle=(x:Item)=>pick(old=>old&&(old.some(p=>p.key===x.key)?old.filter(p=>p.key!==x.key):[...old,x]))
+ function show(tab:number){filter(tab);requestAnimationFrame(()=>{if(heading.current&&heading.current.getBoundingClientRect().top<0)heading.current.scrollIntoView()})}
+ function leave(keys:string[]){
+  if(!keys.length)return
+  // Let the sheet finish and the poster land before the cards close the gap.
+  setTimeout(()=>{
+   hide(old=>[...old,...keys]);hold(old=>old.filter(x=>!keys.includes(x.key)))
+   requestAnimationFrame(()=>{if(!sheet.current)heading.current?.focus({preventScroll:true})})
+  },180)
+ }
+ const chosen=picked?[0,1].flatMap(kind=>[...picked].filter(x=>Number(x.series)===kind).sort((a,b)=>b.size-a.size)):[]
+
+ const cards=(group:Item[])=><AnimatePresence mode="popLayout" initial={false}>{group.map(x=><Card key={x.key} x={x} away={opened?.key===x.key}
+  selecting={!!picked} chosen={!!picked?.some(p=>p.key===x.key)} open={()=>picked?toggle(x):open(x)}/>)}</AnimatePresence>
+
+ return <MotionConfig reducedMotion="user">
+  <header>
+   <b className="brand"><ChevronsRight aria-hidden/>sesión</b>
+   <p>{catalog?.demo&&<em>Simulación</em>}{catalog&&!catalog.cleanup&&<em>Solo lectura</em>}<span>Biblioteca{catalog&&' · '+new Date(catalog.at*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}</span></p>
+  </header>
+  <h1 className="sr-only">Biblioteca en casa</h1>
+  {catalog?<main>
+   <section className="disk" aria-label="Espacio en el disco">
+    <Disk catalog={catalog} updating={[...hidden,...held.map(x=>x.key)].some(k=>catalog.items.some(x=>x.key===k))} tab={tab} filter={show}/>
+   </section>
+   <nav aria-label="Filtros">
+    <div className="segmented" role="group" aria-label="Tipo">{['Todo',...kinds].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>filter(i)}>{name}</button>)}</div>
+    {catalog.cleanup&&<button className="room" aria-pressed={!!picked} onClick={()=>pick(picked?null:[])}>Hacer hueco</button>}
+    <label className="search"><Search aria-hidden/><input type="search" aria-label="Buscar título" placeholder="Buscar" value={search} onChange={e=>find(e.target.value)}/></label>
+    <select aria-label="Orden" value={sort} onChange={e=>order(Number(e.target.value))}><option value={0}>Más espacio</option><option value={1}>Título A–Z</option><option value={2}>Año de estreno</option></select>
+   </nav>
+   <h2 className="sr-only" ref={heading} tabIndex={-1}>Títulos</h2>
+   {!items.length&&<p role="status" className="empty">{all.length?'No hay títulos que coincidan.':'La biblioteca está vacía.'}</p>}
+   {kinds.map((label,i)=>{
+    const group=items.filter(x=>Number(x.series)===i)
+    return group.length?<section key={label} className="kind" aria-label={label}>
+     <div className="title"><h2>{label}</h2><p>{plural(group.length,'título','títulos')} · {size(sum(group))}</p>
+      {!tab&&<button aria-label={'Ver todas las '+label.toLowerCase()} onClick={()=>show(i+1)}>Ver todas<ArrowRight aria-hidden/></button>}</div>
+     <ul className={tab?'grid':'shelf'} key={tab}>{cards(group)}</ul>
+    </section>:null
+   })}
+  </main>:error?<div role="alert" className="empty">No se pudo actualizar la biblioteca. <button onClick={()=>location.reload()}><RefreshCw aria-hidden/>Reintentar</button></div>:<p className="empty" role="status">Cargando la biblioteca…</p>}
+
+  <AnimatePresence>{picked&&<motion.aside className="actionbar" aria-label="Selección" initial={{y:'110%'}} animate={{y:0}} exit={{y:'110%'}} transition={{duration:.26,ease:[.22,1,.36,1]}}>
+   {stale.length>0&&<p className="flag" role="status">La biblioteca ha cambiado: {stale.map(x=>x.title).join(', ')}. <button onClick={refresh}>Actualizar selección</button></p>}
+   <div>
+    <p role="status">{picked.length?<><strong>{plural(picked.length,'título','títulos')}</strong><span>ocupan {size(sum(picked))}</span></>:<><strong>Elige títulos</strong><span>Toca las carátulas</span></>}</p>
+    <button onClick={()=>pick(null)}>Cancelar</button>
+    <button className="primary" disabled={!picked.length||!catalog||stale.length>0} onClick={()=>setReviewing(chosen)}>Revisar</button>
+   </div>
+  </motion.aside>}</AnimatePresence>
+
+  {opened&&<Detail key={opened.key} x={opened} cleanup={catalog?.cleanup} demo={catalog?.demo}
+   busyChange={value=>{busy.current=value}} removed={()=>hold(old=>[...old,opened])}
+   closed={()=>{
+    const key=opened.key,done=held.some(x=>x.key===key)
+    open(undefined)
+    requestAnimationFrame(()=>document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true}))
+    if(done)leave([key])
+   }}/>}
+  {reviewing&&<Room items={reviewing} demo={catalog?.demo} removed={x=>hold(old=>[...old,x])}
+   closed={started=>{
+    setReviewing(undefined)
+    if(!started)return
+    pick(null);leave(held.map(x=>x.key))
+   }}/>}
+ </MotionConfig>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
