@@ -25,6 +25,7 @@ services:
       - ${CONFIG:?}/jellyseerr/db:/requests:ro
       - ${CONFIG:?}/jellyfin/data/data:/jf:ro
       - ${CONFIG:?}/qbittorrent/config/qBittorrent/BT_backup:/bt:ro
+      - ${SUBTITLES:-./subs}:/subs:ro
       - ${STORE:?}/MediaServer:/data/MediaServer:ro
       - ${STORE:?}/Downloads/Movies:/data/Downloads/Movies:ro
       - ${STORE:?}/Downloads/Series:/data/Downloads/Series:ro

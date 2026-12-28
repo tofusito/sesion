@@ -61,6 +61,8 @@ with sync_playwright() as p:
     expect(dialog.get_by_role('heading',name='Marea')).to_be_visible()
     expect(dialog.locator('.hero .slot')).to_be_visible()
     expect(dialog.locator('.flyer')).to_have_count(0)
+    viewing=dialog.locator('.viewing')
+    expect(viewing).to_contain_text('Disponible');expect(viewing).to_contain_text('Castellano');expect(viewing).to_contain_text('alineado')
     fits(page,'detail');shot(page,'detail')
     page.keyboard.press('Escape')
     expect(dialog).to_have_count(0)
@@ -73,6 +75,16 @@ with sync_playwright() as p:
     card(page,'Orbita').click();page.keyboard.press('Escape')
     expect(dialog).to_have_count(0)
     step('detail opens and closes, focus returns, missing files stay visible, interrupted flight')
+
+    for title,texts in {'Orbita':['Aún no aparece','Latino','incluido en el vídeo'],'Eco':['Sin español'],'Lumen':['desalineado'],
+                        'Bruma':['sin comprobar'],'Faro':['Chino en 6, falta en 2']}.items():
+        card(page,title).scroll_into_view_if_needed();card(page,title).click()
+        for text in texts:expect(viewing).to_contain_text(text)
+        page.keyboard.press('Escape');expect(dialog).to_have_count(0)
+    page.get_by_role('combobox',name='Orden').select_option(label='Más recientes')
+    expect(page.locator('.card').first).to_contain_text('hoy');fits(page,'recent')
+    page.get_by_role('combobox',name='Orden').select_option(label='Más espacio')
+    step('subtitles, Jellyfin and age: sheet, card and order')
 
     free=page.locator('p.free').inner_text()
     card(page,'Orbita').click()

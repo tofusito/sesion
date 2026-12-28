@@ -47,7 +47,8 @@ A season can occupy 86 GB in your library and still free almost nothing when rem
 | Radarr and Sonarr | Artwork, registered files, missing paths and size |
 | qBittorrent | Download IDs matched against local resume files |
 | Seerr | Request count by external movie or series ID |
-| Jellyfin | Files found at the same library path |
+| Jellyfin | Files found at the same library path and the subtitle tracks inside them |
+| Subtitle files | Spanish and Chinese next to each video, with an optional [alignment report](docs/setup.md#optional-subtitle-alignment) |
 
 **Read-only by default.** [Enable cleanup](docs/setup.md#optional-cleanup) to remove a movie or an entire series, its matched torrents and data, and associated Seerr requests. Every allowed user can delete. Confirmation is manual after five seconds. A failed operation can leave partial changes.
 

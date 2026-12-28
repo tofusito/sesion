@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowRight,Check,ChevronsRight,RefreshCw,Search,TriangleAlert} from 'lucide-react'
+import {ArrowRight,Check,ChevronsRight,CircleHelp,Minus,RefreshCw,Search,TriangleAlert} from 'lucide-react'
 import {AnimatePresence,motion,MotionConfig} from 'motion/react'
-import {plural,size,sum,type Catalog,type Item} from './api'
+import {ago,plural,size,subtitles,sum,type Catalog,type Item} from './api'
 import {Detail} from './detail'
 import {Disk} from './disk'
 import {Poster} from './poster'
@@ -10,9 +10,10 @@ import {Room} from './room'
 import './style.css'
 
 const kinds=['Películas','Series']
+const marks={ok:Check,doubt:CircleHelp,off:TriangleAlert,none:Minus}
 const same=(a:Item,b:Item)=>a.title===b.title&&a.files===b.files&&a.size===b.size
 
-function Card({x,selecting,chosen,away,open}:{x:Item,selecting:boolean,chosen:boolean,away:boolean,open:()=>void}){
+function Card({x,recent,selecting,chosen,away,open}:{x:Item,recent:boolean,selecting:boolean,chosen:boolean,away:boolean,open:()=>void}){
  return <motion.li layout="position" initial={false} exit={{opacity:0,scale:.82}} transition={{layout:{type:'spring',duration:.5,bounce:.1},duration:.22}}>
   <button className="card" data-key={x.key} aria-pressed={selecting?chosen:undefined} onClick={open}>
    <span className="art" data-art={x.key} style={{visibility:away?'hidden':'visible'}}>
@@ -20,7 +21,12 @@ function Card({x,selecting,chosen,away,open}:{x:Item,selecting:boolean,chosen:bo
     {selecting&&<span className="tick" aria-hidden>{chosen&&<Check/>}</span>}
    </span>
    <b>{x.title}</b>
-   <span className="meta"><strong>{size(x.size)}</strong> {x.year}</span>
+   <span className="meta"><strong>{size(x.size)}</strong> {recent&&x.added?ago(x.added):x.year}</span>
+   <span className="subs">{(['es','zh'] as const).map(language=>{
+    const s=subtitles(x,language),Mark=marks[s.level]
+    return <span key={language} data-level={s.level}><Mark aria-hidden/><span aria-hidden>{s.short}</span><span className="sr-only">{[s.kind,s.state].filter(Boolean).join(', ')}. </span></span>
+   })}</span>
+   {x.jelly<x.files&&<span className="flag"><TriangleAlert aria-hidden/>{x.jelly?'Incompleto en Jellyfin':'Aún no en Jellyfin'}</span>}
    {x.missing>0&&<span className="flag"><TriangleAlert aria-hidden/>Faltan archivos</span>}
   </button>
  </motion.li>
@@ -63,7 +69,7 @@ function App(){
 
  const all=catalog?[...catalog.items,...held.filter(h=>!catalog.items.some(x=>x.key===h.key))]:[]
  const items=all.filter(x=>!hidden.includes(x.key)&&(!tab||Number(x.series)===tab-1)&&x.title.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))
- items.sort((a,b)=>sort===0?b.size-a.size:sort===1?a.title.localeCompare(b.title,'es'):Number(b.year)-Number(a.year))
+ items.sort((a,b)=>sort===0?b.size-a.size:sort===1?a.title.localeCompare(b.title,'es'):sort===3?b.added-a.added:Number(b.year)-Number(a.year))
 
  // A refresh never edits the selection by itself: differences are shown and the user applies them.
  const stale=picked&&catalog&&!reviewing?picked.filter(p=>{const now=catalog.items.find(x=>x.key===p.key);return!now||!same(now,p)}):[]
@@ -80,7 +86,7 @@ function App(){
  }
  const chosen=picked?[0,1].flatMap(kind=>[...picked].filter(x=>Number(x.series)===kind).sort((a,b)=>b.size-a.size)):[]
 
- const cards=(group:Item[])=><AnimatePresence mode="popLayout" initial={false}>{group.map(x=><Card key={x.key} x={x} away={opened?.key===x.key}
+ const cards=(group:Item[])=><AnimatePresence mode="popLayout" initial={false}>{group.map(x=><Card key={x.key} x={x} recent={sort===3} away={opened?.key===x.key}
   selecting={!!picked} chosen={!!picked?.some(p=>p.key===x.key)} open={()=>picked?toggle(x):open(x)}/>)}</AnimatePresence>
 
  return <MotionConfig reducedMotion="user">
@@ -97,7 +103,7 @@ function App(){
     <div className="segmented" role="group" aria-label="Tipo">{['Todo',...kinds].map((name,i)=><button key={name} aria-pressed={tab===i} onClick={()=>filter(i)}>{name}</button>)}</div>
     {catalog.cleanup&&<button className="room" aria-pressed={!!picked} onClick={()=>pick(picked?null:[])}>Hacer hueco</button>}
     <label className="search"><Search aria-hidden/><input type="search" aria-label="Buscar título" placeholder="Buscar" value={search} onChange={e=>find(e.target.value)}/></label>
-    <select aria-label="Orden" value={sort} onChange={e=>order(Number(e.target.value))}><option value={0}>Más espacio</option><option value={1}>Título A–Z</option><option value={2}>Año de estreno</option></select>
+    <select aria-label="Orden" value={sort} onChange={e=>order(Number(e.target.value))}><option value={0}>Más espacio</option><option value={1}>Título A–Z</option><option value={3}>Más recientes</option><option value={2}>Año de estreno</option></select>
    </nav>
    <h2 className="sr-only" ref={heading} tabIndex={-1}>Títulos</h2>
    {!items.length&&<p role="status" className="empty">{all.length?'No hay títulos que coincidan.':'La biblioteca está vacía.'}</p>}

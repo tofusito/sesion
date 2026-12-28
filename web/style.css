@@ -76,6 +76,13 @@ select{padding:0 8px;font-size:14px;cursor:pointer}
 .meta{color:var(--muted);font-size:12px;line-height:1.4}
 .meta strong{color:var(--text);margin-right:4px;font-size:13px;white-space:nowrap}
 .meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subs{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:2px;font-size:12px;line-height:1.5}
+.subs>span{display:inline-flex;align-items:center;gap:3px;color:var(--soft);white-space:nowrap}
+.subs svg{width:13px;height:13px}
+.subs [data-level=none]{color:var(--muted)}
+.subs [data-level=off],dd[data-level=off],dd[data-level=off] small{color:var(--alert)}
+.viewing small{display:block;color:var(--muted);font-size:13px}
+.viewing small::first-letter{text-transform:uppercase}
 .card .flag{font-size:12px}.flag svg{width:14px;height:14px}
 .art{position:relative;display:block;border-radius:8px}
 .poster{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}

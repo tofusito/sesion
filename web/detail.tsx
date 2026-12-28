@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {ChevronDown,TriangleAlert,Trash2,X} from 'lucide-react'
-import {confirm,facts,isPlan,plural,prepare,send,size,source,type Item,type Plan} from './api'
+import {ago,confirm,facts,isPlan,plural,prepare,send,size,source,subtitles,type Item,type Plan} from './api'
 import {Poster,useTint} from './poster'
 import {Sheet} from './sheet'
 
@@ -58,6 +58,14 @@ export function Detail({x,cleanup,demo,removed,closed,busyChange}:Props){
     </dl>
     <p>Se borran también las descargas indicadas, con sus datos, y las peticiones. No se puede deshacer.</p>
    </section>}
+   {!reviewing&&<dl className="viewing" aria-label="Para verlo">
+    <div><dt>Jellyfin</dt><dd data-level={x.jelly>=x.files?'ok':'off'}>{x.jelly>=x.files?'Disponible':x.jelly?`Disponible en parte, ${x.jelly} de ${x.files}`:'Aún no aparece'}</dd></div>
+    {x.added>0&&<div><dt>{x.series?'Último añadido':'Añadida'}</dt><dd>{ago(x.added)}</dd></div>}
+    {(['es','zh'] as const).map(language=>{
+     const s=subtitles(x,language)
+     return <div key={language}><dt>Subtítulos en {language==='es'?'español':'chino'}</dt><dd data-level={s.level}>{s.kind}{s.state&&<small>{s.state}</small>}</dd></div>
+    })}
+   </dl>}
    {!reviewing&&<dl>
     <div><dt>{plural(x.files,'archivo en disco','archivos en disco')}</dt><dd>{size(x.size)}</dd></div>
     <div><dt>Descargas según el historial</dt><dd>{x.torrents}</dd></div>

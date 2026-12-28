@@ -45,8 +45,20 @@ AUD=replace-with-your-application-audience
 
 The scanner defaults to UID and GID 1000. Match these to an unprivileged reader on your host. Give it write access to out and grant the web container UID 65534 read access there. Restrict host access to this project directory.
 
+## Optional subtitle alignment
+
+Sesión shows the Spanish and Chinese subtitles of each title and prefers Castilian over Latin American Spanish. Tracks inside the video count as in time. Subtitle files show as not checked unless a tool of yours reports on them.
+
+Set `SUBTITLES` in .env to a directory that holds `subtitulos.json`. It is mounted read-only. Without it, Compose uses `./subs`, so create that directory before the first start. Each key is the subtitle path as the scanner sees it:
+
+```json
+{"/data/MediaServer/Movies/Example/Example.es.srt": {"sha256": "digest of the file", "aligned": true, "variant": "castilian"}}
+```
+
+`variant` is `castilian`, `latin` or `null`. An entry counts only while the digest matches, so a replaced file goes back to not checked.
+
 ```sh
-mkdir -p out ipc
+mkdir -p out ipc subs
 docker compose config -q
 docker compose run --rm --no-deps scan python -I -B /scan.py --check
 docker compose up -d
